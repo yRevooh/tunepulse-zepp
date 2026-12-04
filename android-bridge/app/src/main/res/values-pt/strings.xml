@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TunePulse Bridge</string>
+    <string name="media_listener_label">TunePulse Controle de Midia</string>
+    <string name="subtitle">Ponte de Musica para Zepp OS (Codigo Aberto)</string>
+    <string name="notif_title">TunePulse Bridge ativo</string>
+    <string name="notif_text">Ouvindo relogio em 127.0.0.1:%1$d</string>
+    <string name="status_active">ATIVO em 127.0.0.1:%1$d</string>
+    <string name="status_starting">Iniciando servico...</string>
+    <string name="last_event">Ultimo evento: %1$s</string>
+    <string name="btn_login">1. Entrar na Conta de Musica</string>
+    <string name="btn_logout">Conta Conectada (Toque para Sair)</string>
+    <string name="btn_mic_notif">2. Permitir Microfone e Notificacoes</string>
+    <string name="btn_restricted">3a. Liberar Configuracao Restrita (Android 14+)</string>
+    <string name="btn_media">3b. Ativar Controle de Midia (Notificacoes)</string>
+    <string name="btn_overlay">4. Permitir Trocar Musicas (Sobrepor Apps)</string>
+    <string name="btn_battery">5. Liberar Bateria em 2o Plano</string>
+    <string name="btn_test">Testar Play / Pause agora</string>
+    <string name="perm_login_ok">[OK] Conta conectada</string>
+    <string name="perm_login_missing">[FALTA] Login na conta (botao 1)</string>
+    <string name="perm_mic_ok">[OK] Microfone e Notificacoes</string>
+    <string name="perm_mic_missing">[FALTA] Microfone / Notificacoes (botao 2)</string>
+    <string name="perm_media_ok">[OK] Controle de Midia (Play/Pause/Setas)</string>
+    <string name="perm_media_missing">[FALTA] Controle de Midia (botoes 3a/3b)</string>
+    <string name="perm_overlay_ok">[OK] Trocar musicas em 2o plano</string>
+    <string name="perm_overlay_missing">[FALTA] Sobrepor apps (botao 4)</string>
+    <string name="perm_batt_ok">[OK] Bateria livre em 2o plano</string>
+    <string name="perm_batt_opt">[OPCIONAL] Liberar bateria (botao 5)</string>
+    <string name="disclaimer">App independente, sem vinculo com o Google LLC. Seus dados de login ficam 100%% locais no seu aparelho.</string>
+</resources>
