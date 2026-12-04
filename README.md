@@ -37,6 +37,19 @@
    - **4.** Allow Display Over Other Apps (so selecting a track on your watch starts playback even in the background).
    - **5.** *(Optional)* Disable battery optimization so the bridge stays alive.
 
+> **⚠️ Google Play Protect Notice (Important):**
+> Because **TunePulse Bridge** is currently distributed outside the Google Play Store and requests **Notification Access** (`BIND_NOTIFICATION_LISTENER_SERVICE`, required by Android to read the current song/queue and send Play/Pause/Next/Like commands), Google Play Protect's *Enhanced Fraud Protection* (active in countries such as Brazil, India, Singapore, etc.) may automatically block the APK installation.
+>
+> **Why it is safe:** The entire source code is 100% open-source right here in `android-bridge/`, contains zero trackers/servers, and can be audited or built from source yourself.
+>
+> **How to install if Play Protect blocks it:**
+> 1. Open the **Google Play Store** app → tap your **profile icon** (top right) → **Play Protect** → gear icon **⚙️** (top right).
+> 2. Temporarily turn off **Scan apps with Play Protect**.
+> 3. Install `TunePulse-Bridge-v*.apk`.
+> 4. Go back to **Play Protect → ⚙️** and turn **Scan apps with Play Protect** back **ON**.
+>
+> *(Publishing TunePulse Bridge directly on the Google Play Store to eliminate this warning is our #1 Ko-fi goal!)*
+
 ### 2. Install TunePulse on Your Watch
 - Install via the **Zepp App Store** *(coming soon)*, or install locally using Zepp Zeus CLI:
   ```bash
