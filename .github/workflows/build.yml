@@ -26,12 +26,23 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Build Debug APK
-        working-directory: android-bridge
-        run: gradle assembleDebug --no-daemon
+      - name: Decode Release Keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
 
-      - name: Upload APK
+      - name: Build Signed Release APK
+        working-directory: android-bridge
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/release.jks
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.KEY_PASS }}
+        run: gradle assembleRelease --no-daemon
+
+      - name: Upload Signed Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: Zepp-YT-Bridge-Community-APK
-          path: android-bridge/app/build/outputs/apk/debug/app-debug.apk
+          name: Zepp-YT-Bridge-Release-APK
+          path: android-bridge/app/build/outputs/apk/release/app-release.apk
