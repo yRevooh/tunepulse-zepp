@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TunePulse Bridge</string>
+    <string name="media_listener_label">TunePulse Media Control</string>
+    <string name="subtitle">Unofficial Music Bridge for Zepp OS (Open Source)</string>
+    <string name="notif_title">TunePulse Bridge active</string>
+    <string name="notif_text">Listening to watch on 127.0.0.1:%1$d</string>
+    <string name="status_active">ACTIVE on 127.0.0.1:%1$d</string>
+    <string name="status_starting">Starting service...</string>
+    <string name="last_event">Last event: %1$s</string>
+    <string name="btn_login">1. Sign in to Music Account</string>
+    <string name="btn_logout">Account Connected (Tap to Sign Out)</string>
+    <string name="btn_mic_notif">2. Allow Microphone &amp; Notifications</string>
+    <string name="btn_restricted">3a. Allow Restricted Settings (Android 14+)</string>
+    <string name="btn_media">3b. Enable Media Control (Notifications)</string>
+    <string name="btn_overlay">4. Allow Switching Tracks (Display over apps)</string>
+    <string name="btn_battery">5. Disable Battery Optimization (Background)</string>
+    <string name="btn_test">Test Play / Pause now</string>
+    <string name="perm_login_ok">[OK] Music account connected</string>
+    <string name="perm_login_missing">[MISSING] Sign in to account (button 1)</string>
+    <string name="perm_mic_ok">[OK] Microphone &amp; Notifications</string>
+    <string name="perm_mic_missing">[MISSING] Microphone / Notifications (button 2)</string>
+    <string name="perm_media_ok">[OK] Media Control (Play/Pause/Next)</string>
+    <string name="perm_media_missing">[MISSING] Media Control (buttons 3a/3b)</string>
+    <string name="perm_overlay_ok">[OK] Switch tracks in background</string>
+    <string name="perm_overlay_missing">[MISSING] Display over apps (button 4)</string>
+    <string name="perm_batt_ok">[OK] Background battery unrestricted</string>
+    <string name="perm_batt_opt">[OPTIONAL] Unrestricted battery (button 5)</string>
+    <string name="disclaimer">Independent companion app. Not affiliated with Google LLC. All credentials stay 100%% local on your device.</string>
+</resources>
