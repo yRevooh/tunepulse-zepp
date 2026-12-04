@@ -21,15 +21,147 @@ let tickTimer = null
 let syncTimer = null
 let stateBusy = false
 
-let viewMode = 'player' // 'player' | 'queue' | 'library'
+let viewMode = 'player'
 let activeTab = 'pl'
 let queryText = ''
 let plCache = null
 let recCache = null
+let lang = 'en'
+
+const STR = {
+  pt: {
+    ready: 'Pronto',
+    tapLib: 'Toque em Biblioteca',
+    queue: 'Fila',
+    lib: 'Biblioteca / Busca',
+    player: '< Player',
+    refresh: 'Atualizar',
+    playlists: 'Playlists',
+    mix: 'Mix',
+    search: 'Buscar',
+    openPlayer: 'Abrir Player',
+    reload: 'Recarregar',
+    loading: 'Carregando...',
+    loadPl: 'Carregando playlists...',
+    noPl: 'Sem playlists',
+    loadMix: 'Gerando mix...',
+    noMix: 'Sem recomendacoes',
+    refreshMix: 'Atualizar Mix',
+    loadTr: 'Carregando faixas...',
+    back: '< Voltar',
+    playAll: 'Tocar Tudo',
+    newSearch: '< Nova Busca',
+    voiceBtn: 'Pesquisar por Voz',
+    voiceShort: 'Falar (Voz)',
+    speak: 'Fale perto do celular...',
+    searching: 'Buscando ',
+    noRes: 'Nada encontrado',
+    typeHint: 'Digite abaixo...',
+    del: 'Apagar',
+    space: 'Espaco',
+    emptyQ: 'Fila vazia no YT Music',
+    loadQ: 'Carregando fila...',
+    btOff: 'Bluetooth desconectado',
+    timeout: 'Timeout: abra o Zepp App',
+    noZepp: 'Zepp App nao respondeu',
+    liked: 'Musicas Curtidas'
+  },
+  en: {
+    ready: 'Ready',
+    tapLib: 'Tap Library',
+    queue: 'Queue',
+    lib: 'Library / Search',
+    player: '< Player',
+    refresh: 'Refresh',
+    playlists: 'Playlists',
+    mix: 'Mix',
+    search: 'Search',
+    openPlayer: 'Open Player',
+    reload: 'Reload',
+    loading: 'Loading...',
+    loadPl: 'Loading playlists...',
+    noPl: 'No playlists',
+    loadMix: 'Loading mix...',
+    noMix: 'No recommendations',
+    refreshMix: 'Refresh Mix',
+    loadTr: 'Loading tracks...',
+    back: '< Back',
+    playAll: 'Play All',
+    newSearch: '< New Search',
+    voiceBtn: 'Voice Search',
+    voiceShort: 'Voice',
+    speak: 'Speak near phone...',
+    searching: 'Searching ',
+    noRes: 'No results',
+    typeHint: 'Type below...',
+    del: 'Del',
+    space: 'Space',
+    emptyQ: 'Queue is empty',
+    loadQ: 'Loading queue...',
+    btOff: 'Bluetooth disconnected',
+    timeout: 'Timeout: open Zepp App',
+    noZepp: 'Zepp App no response',
+    liked: 'Liked Music'
+  },
+  es: {
+    ready: 'Listo',
+    tapLib: 'Toca Biblioteca',
+    queue: 'Cola',
+    lib: 'Biblioteca / Buscar',
+    player: '< Player',
+    refresh: 'Actualizar',
+    playlists: 'Playlists',
+    mix: 'Mix',
+    search: 'Buscar',
+    openPlayer: 'Abrir Player',
+    reload: 'Recargar',
+    loading: 'Cargando...',
+    loadPl: 'Cargando playlists...',
+    noPl: 'Sin playlists',
+    loadMix: 'Cargando mix...',
+    noMix: 'Sin recomendaciones',
+    refreshMix: 'Actualizar Mix',
+    loadTr: 'Cargando canciones...',
+    back: '< Volver',
+    playAll: 'Reproducir',
+    newSearch: '< Nueva Busq.',
+    voiceBtn: 'Buscar por Voz',
+    voiceShort: 'Voz',
+    speak: 'Habla cerca del cel...',
+    searching: 'Buscando ',
+    noRes: 'Sin resultados',
+    typeHint: 'Escribe abajo...',
+    del: 'Borrar',
+    space: 'Espacio',
+    emptyQ: 'Cola vacia',
+    loadQ: 'Cargando cola...',
+    btOff: 'Bluetooth desconectado',
+    timeout: 'Timeout: abre Zepp App',
+    noZepp: 'Zepp App no responde',
+    liked: 'Me Gusta'
+  }
+}
+
+function trText(k) {
+  const d = STR[lang] || STR.en
+  return d[k] || STR.en[k] || k
+}
+
+function initLang() {
+  try {
+    const s = __$$R$$__('@zos/settings')
+    if (s && typeof s.getLanguage === 'function') {
+      const code = s.getLanguage()
+      if (code === 15 || code === 20) lang = 'pt'
+      else if (code === 3) lang = 'es'
+      else lang = 'en'
+    }
+  } catch (e) {}
+}
 
 let st = {
   title: 'YouTube Music',
-  artist: 'Pronto',
+  artist: '',
   playing: false,
   pos: 0,
   dur: 0,
@@ -116,7 +248,7 @@ function onRx(_idx, data) {
           try {
             h.cb(null, JSON.parse(Buffer.concat(arr).toString('utf-8')))
           } catch (e) {
-            h.cb('Erro JSON', null)
+            h.cb('JSON Error', null)
           }
         }
       }
@@ -134,7 +266,7 @@ function req(payload, ms, cb) {
       ble.createConnect(onRx)
     }
     if (!ble.connectStatus()) {
-      cb('Bluetooth desconectado', null)
+      cb(trText('btOff'), null)
       return
     }
     const run = (err) => {
@@ -144,7 +276,7 @@ function req(payload, ms, cb) {
         if (reqMap[tid]) {
           delete reqMap[tid]
           sidePort = 0
-          cb('Timeout: abra o Zepp App', null)
+          cb(trText('timeout'), null)
         }
       }, ms || 12000)
       reqMap[tid] = { t, cb }
@@ -156,7 +288,7 @@ function req(payload, ms, cb) {
     if (shakeTimer) return
     shakeTimer = setTimeout(() => {
       sidePort = 0
-      doneShake('Zepp App nao respondeu')
+      doneShake(trText('noZepp'))
     }, 5000)
     const shake = makeBin(1, 0, Buffer.from([APP_ID & 0xff]))
     ble.send(shake.buffer, shake.byteLength)
@@ -341,21 +473,19 @@ function drawPlayer() {
   clearList(progW)
   clearSingles()
 
-  // Barra superior de navegacao: Fila | Biblioteca
   addUi(widget.BUTTON, {
     x: 12, y: 66, w: 112, h: 32, radius: 16,
     normal_color: 0x1c1c1c, press_color: 0x333333,
-    text: 'Fila', text_size: 14,
+    text: trText('queue'), text_size: 14,
     click_func: openQueue
   })
   addUi(widget.BUTTON, {
     x: 132, y: 66, w: 176, h: 32, radius: 16,
     normal_color: 0x1c1c1c, press_color: 0x333333,
-    text: 'Biblioteca / Busca', text_size: 14,
+    text: trText('lib'), text_size: 14,
     click_func: openLibrary
   })
 
-  // Card dinamico adaptado a cor da capa do album
   addUi(widget.FILL_RECT, {
     x: 12, y: 104, w: 296, h: 164, radius: 18, color: st.bg
   })
@@ -371,12 +501,11 @@ function drawPlayer() {
   addUi(widget.TEXT, {
     x: 20, y: 136, w: 280, h: 20, color: 0xcccccc,
     text_size: 14, align_h: align.CENTER_H,
-    text: (st.artist || 'Toque em Biblioteca').slice(0, 26)
+    text: (st.artist || trText('tapLib')).slice(0, 26)
   })
 
   drawPlayerProgress()
 
-  // Controles centrais: |<   ( || / > )   >|
   addUi(widget.BUTTON, {
     x: 26, y: 204, w: 74, h: 50, radius: 25,
     normal_color: 0x242424, press_color: 0x444444,
@@ -391,7 +520,6 @@ function drawPlayer() {
     click_func: () => sendCmd('next')
   })
 
-  // Dock de acoes rapidas: Like | Dislike | Shuffle | Repeat
   redrawLikeBtn()
   addUi(widget.BUTTON, {
     x: 88, y: 274, w: 68, h: 40, radius: 20,
@@ -412,7 +540,6 @@ function drawPlayer() {
     click_func: () => sendCmd('repeat')
   })
 
-  // Barra de Volume (-   Vol XX%   +)
   addUi(widget.BUTTON, {
     x: 22, y: 322, w: 78, h: 44, radius: 22,
     normal_color: 0x1a1a1a, press_color: st.accent,
@@ -441,29 +568,29 @@ function openQueue() {
   addUi(widget.BUTTON, {
     x: 12, y: 66, w: 144, h: 38, radius: 19,
     normal_color: 0x262626, press_color: 0x444444,
-    text: '< Player', text_size: 15,
+    text: trText('player'), text_size: 15,
     click_func: () => { drawPlayer(); syncState(true) }
   })
   addUi(widget.BUTTON, {
     x: 164, y: 66, w: 144, h: 38, radius: 19,
     normal_color: st.accent, press_color: 0xff3355,
-    text: 'Atualizar', text_size: 15,
+    text: trText('refresh'), text_size: 15,
     click_func: openQueue
   })
 
-  showMsg('Carregando fila...', null)
+  showMsg(trText('loadQ'), null)
   req({ method: 'GET_QUEUE' }, 8000, (err, d) => {
     if (viewMode !== 'queue') return
     if (err || (d && d.error)) { showMsg(err || d.error, openQueue); return }
     const list = (d && d.result) || []
-    if (!list.length) { showMsg('Fila vazia no YT Music', openQueue); return }
+    if (!list.length) { showMsg(trText('emptyQ'), openQueue); return }
     clearList(bodyW)
     for (let i = 0; i < list.length; i++) {
       const it = list[i]
       addBody(widget.BUTTON, {
         x: 12, y: 114 + i * 52, w: 296, h: 44, radius: 12,
         normal_color: 0x181818, press_color: st.accent,
-        text: (i + 1) + '. ' + (it.title || 'Faixa').slice(0, 21), text_size: 16,
+        text: (i + 1) + '. ' + (it.title || 'Track').slice(0, 21), text_size: 16,
         click_func: () => {
           st.title = it.title || st.title
           drawPlayer()
@@ -481,7 +608,7 @@ function drawMiniBar() {
   addUi(widget.BUTTON, {
     x: 10, y: 66, w: 244, h: 42, radius: 14,
     normal_color: st.bg, press_color: 0x2e2e2e,
-    text: '^ ' + (st.title || 'Abrir Player').slice(0, 18), text_size: 15,
+    text: '^ ' + (st.title || trText('openPlayer')).slice(0, 18), text_size: 15,
     click_func: () => { drawPlayer(); syncState(true) }
   })
   addUi(widget.BUTTON, {
@@ -492,9 +619,9 @@ function drawMiniBar() {
   })
 
   const defs = [
-    { id: 'pl', label: 'Playlists', x: 10, fn: () => loadPlaylists(false) },
-    { id: 'rec', label: 'Mix', x: 112, fn: () => loadRecommended(false) },
-    { id: 'src', label: 'Buscar', x: 214, fn: openSearch }
+    { id: 'pl', label: trText('playlists'), x: 10, fn: () => loadPlaylists(false) },
+    { id: 'rec', label: trText('mix'), x: 112, fn: () => loadRecommended(false) },
+    { id: 'src', label: trText('search'), x: 214, fn: openSearch }
   ]
   for (let i = 0; i < defs.length; i++) {
     const d = defs[i]
@@ -529,19 +656,20 @@ function showMsg(txt, retry) {
     addBody(widget.BUTTON, {
       x: 55, y: 242, w: 210, h: 44, radius: 22,
       normal_color: 0x2a2a2a, press_color: st.accent,
-      text: 'Recarregar', text_size: 17, click_func: retry
+      text: trText('reload'), text_size: 17, click_func: retry
     })
   }
 }
 
-function playTrack(tr) {
-  st.title = (tr.title || 'Tocando').slice(0, 26)
-  st.artist = 'Carregando...'
+function playTrack(tr, listId) {
+  st.title = (tr.title || 'YouTube Music').slice(0, 26)
+  st.artist = trText('loading')
   st.playing = true
   st.pos = 0
   st.dur = 0
   drawPlayer()
-  req({ method: 'PLAY_TRACK', params: { videoId: tr.videoId, listId: '' } }, 8000, () => {
+  // Mantem listId quando vindo de playlist para que >| va para a proxima musica da playlist
+  req({ method: 'PLAY_TRACK', params: { videoId: tr.videoId, listId: listId || '' } }, 8000, () => {
     scheduleSyncAfter(3800)
   })
 }
@@ -551,12 +679,13 @@ function renderPlaylists(list) {
   for (let i = 0; i < list.length; i++) {
     const pl = list[i]
     const isLiked = pl.id === 'LM'
+    const label = isLiked ? trText('liked') : (pl.title || 'Playlist')
     addBody(widget.BUTTON, {
       x: 12, y: 162 + i * 54, w: 296, h: 46, radius: 14,
       normal_color: isLiked ? 0x3b0b16 : 0x181818, press_color: st.accent,
-      text: (isLiked ? '* ' : '') + (pl.title || 'Playlist').slice(0, 21),
+      text: (isLiked ? '* ' : '') + label.slice(0, 21),
       text_size: 18,
-      click_func: () => loadTracks(pl.id, pl.title)
+      click_func: () => loadTracks(pl.id, label)
     })
   }
 }
@@ -566,12 +695,12 @@ function loadPlaylists(force) {
     renderPlaylists(plCache)
     return
   }
-  showMsg('Carregando playlists...', null)
+  showMsg(trText('loadPl'), null)
   req({ method: 'GET_PLAYLISTS' }, 12000, (err, d) => {
     if (viewMode !== 'library') return
     if (err || (d && d.error)) { showMsg(err || d.error, () => loadPlaylists(true)); return }
     const list = (d && d.result) || []
-    if (!list.length) { showMsg('Sem playlists', () => loadPlaylists(true)); return }
+    if (!list.length) { showMsg(trText('noPl'), () => loadPlaylists(true)); return }
     plCache = list
     renderPlaylists(list)
   })
@@ -582,15 +711,15 @@ function renderRecommended(tracks) {
   addBody(widget.BUTTON, {
     x: 12, y: 162, w: 296, h: 38, radius: 12,
     normal_color: 0x262626, press_color: st.accent,
-    text: 'Atualizar Mix', text_size: 15, click_func: () => loadRecommended(true)
+    text: trText('refreshMix'), text_size: 15, click_func: () => loadRecommended(true)
   })
   for (let i = 0; i < tracks.length; i++) {
     const tr = tracks[i]
     addBody(widget.BUTTON, {
       x: 12, y: 208 + i * 52, w: 296, h: 44, radius: 12,
       normal_color: 0x181818, press_color: st.accent,
-      text: (tr.title || 'Musica').slice(0, 23), text_size: 17,
-      click_func: () => playTrack(tr)
+      text: (tr.title || 'Track').slice(0, 23), text_size: 17,
+      click_func: () => playTrack(tr, '')
     })
   }
 }
@@ -600,19 +729,19 @@ function loadRecommended(force) {
     renderRecommended(recCache)
     return
   }
-  showMsg('Gerando mix...', null)
+  showMsg(trText('loadMix'), null)
   req({ method: 'GET_RECOMMENDED' }, 14000, (err, d) => {
     if (viewMode !== 'library') return
     if (err || (d && d.error)) { showMsg(err || d.error, () => loadRecommended(true)); return }
     const tracks = (d && d.result) || []
-    if (!tracks.length) { showMsg('Sem recomendacoes', () => loadRecommended(true)); return }
+    if (!tracks.length) { showMsg(trText('noMix'), () => loadRecommended(true)); return }
     recCache = tracks
     renderRecommended(tracks)
   })
 }
 
 function loadTracks(listId, plTitle) {
-  showMsg('Carregando faixas...', null)
+  showMsg(trText('loadTr'), null)
   req({ method: 'GET_TRACKS', params: { playlistId: listId } }, 12000, (err, d) => {
     if (viewMode !== 'library') return
     if (err || (d && d.error)) { showMsg(err || d.error, () => loadTracks(listId, plTitle)); return }
@@ -621,15 +750,15 @@ function loadTracks(listId, plTitle) {
     addBody(widget.BUTTON, {
       x: 12, y: 162, w: 108, h: 40, radius: 12,
       normal_color: 0x2a2a2a, press_color: 0x444444,
-      text: '< Voltar', text_size: 16, click_func: () => loadPlaylists(false)
+      text: trText('back'), text_size: 16, click_func: () => loadPlaylists(false)
     })
     addBody(widget.BUTTON, {
       x: 128, y: 162, w: 180, h: 40, radius: 12,
       normal_color: st.accent, press_color: 0xff3355,
-      text: 'Tocar Tudo', text_size: 16,
+      text: trText('playAll'), text_size: 16,
       click_func: () => {
         st.title = (plTitle || 'Playlist').slice(0, 26)
-        st.artist = 'Carregando...'
+        st.artist = trText('loading')
         st.playing = true
         st.pos = 0
         st.dur = 0
@@ -644,8 +773,8 @@ function loadTracks(listId, plTitle) {
       addBody(widget.BUTTON, {
         x: 12, y: 210 + i * 52, w: 296, h: 44, radius: 12,
         normal_color: 0x181818, press_color: st.accent,
-        text: (i + 1) + '. ' + (tr.title || 'Faixa').slice(0, 20), text_size: 17,
-        click_func: () => playTrack(tr)
+        text: (i + 1) + '. ' + (tr.title || 'Track').slice(0, 20), text_size: 17,
+        click_func: () => playTrack(tr, listId)
       })
     }
   })
@@ -656,43 +785,43 @@ function showSearchResults(tracks) {
   addBody(widget.BUTTON, {
     x: 12, y: 162, w: 144, h: 38, radius: 12,
     normal_color: 0x2a2a2a, press_color: 0x444444,
-    text: '< Nova Busca', text_size: 15, click_func: openSearch
+    text: trText('newSearch'), text_size: 15, click_func: openSearch
   })
   addBody(widget.BUTTON, {
     x: 164, y: 162, w: 144, h: 38, radius: 12,
     normal_color: st.accent, press_color: 0xff3355,
-    text: 'Falar (Voz)', text_size: 15, click_func: runVoiceSearch
+    text: trText('voiceShort'), text_size: 15, click_func: runVoiceSearch
   })
   for (let i = 0; i < tracks.length; i++) {
     const tr = tracks[i]
     addBody(widget.BUTTON, {
       x: 12, y: 208 + i * 52, w: 296, h: 44, radius: 12,
       normal_color: 0x181818, press_color: st.accent,
-      text: (tr.title || 'Musica').slice(0, 23), text_size: 17,
-      click_func: () => playTrack(tr)
+      text: (tr.title || 'Track').slice(0, 23), text_size: 17,
+      click_func: () => playTrack(tr, '')
     })
   }
 }
 
 function runTextSearch() {
   if (!queryText.trim()) return
-  showMsg('Buscando ' + queryText + '...', null)
+  showMsg(trText('searching') + queryText + '...', null)
   req({ method: 'SEARCH', params: { q: queryText } }, 12000, (err, d) => {
     if (viewMode !== 'library') return
     if (err || (d && d.error)) { showMsg(err || d.error, openSearch); return }
     const tracks = (d && d.result) || []
-    if (!tracks.length) { showMsg('Nada encontrado', openSearch); return }
+    if (!tracks.length) { showMsg(trText('noRes'), openSearch); return }
     showSearchResults(tracks)
   })
 }
 
 function runVoiceSearch() {
-  showMsg('Fale perto do celular...', null)
+  showMsg(trText('speak'), null)
   req({ method: 'VOICE_SEARCH' }, 20000, (err, d) => {
     if (viewMode !== 'library') return
     if (err || (d && d.error)) { showMsg(err || d.error, openSearch); return }
     const tracks = (d && d.result) || []
-    if (!tracks.length) { showMsg('Nada encontrado', openSearch); return }
+    if (!tracks.length) { showMsg(trText('noRes'), openSearch); return }
     showSearchResults(tracks)
   })
 }
@@ -702,7 +831,7 @@ function redrawQuery() {
   qW = addBody(widget.TEXT, {
     x: 12, y: 210, w: 296, h: 26, color: 0xffffff,
     text_size: 16, align_h: align.CENTER_H,
-    text: queryText ? queryText : 'Digite abaixo...'
+    text: queryText ? queryText : trText('typeHint')
   })
 }
 
@@ -712,7 +841,7 @@ function openSearch() {
   addBody(widget.BUTTON, {
     x: 12, y: 162, w: 296, h: 40, radius: 14,
     normal_color: st.accent, press_color: 0xff3355,
-    text: 'Pesquisar por Voz', text_size: 16, click_func: runVoiceSearch
+    text: trText('voiceBtn'), text_size: 16, click_func: runVoiceSearch
   })
   redrawQuery()
   const rows = ['ABCDEFG', 'HIJKLMN', 'OPQRSTU', 'VWXYZ']
@@ -733,13 +862,13 @@ function openSearch() {
   addBody(widget.BUTTON, {
     x: 225, y: 362, w: 82, h: 36, radius: 8,
     normal_color: 0x333333, press_color: 0x555555,
-    text: 'Apagar', text_size: 14,
+    text: trText('del'), text_size: 14,
     click_func: () => { queryText = queryText.slice(0, -1); redrawQuery() }
   })
   addBody(widget.BUTTON, {
     x: 10, y: 406, w: 144, h: 42, radius: 12,
     normal_color: 0x282828, press_color: 0x444444,
-    text: 'Espaco', text_size: 15,
+    text: trText('space'), text_size: 15,
     click_func: () => {
       if (queryText.length < 24) { queryText += ' '; redrawQuery() }
     }
@@ -747,12 +876,14 @@ function openSearch() {
   addBody(widget.BUTTON, {
     x: 162, y: 406, w: 148, h: 42, radius: 12,
     normal_color: st.accent, press_color: 0xff3355,
-    text: 'Buscar', text_size: 16, click_func: runTextSearch
+    text: trText('search'), text_size: 16, click_func: runTextSearch
   })
 }
 
 Page({
   build() {
+    initLang()
+    st.artist = trText('ready')
     createWidget(widget.FILL_RECT, { x: 0, y: 0, w: 320, h: 380, color: 0x050505 })
     drawPlayer()
     setTimeout(() => syncState(true), 300)
