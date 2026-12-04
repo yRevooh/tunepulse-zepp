@@ -2,15 +2,15 @@
   "configVersion": "v3",
   "app": {
     "appId": 1094822,
-    "appName": "YT Music",
+    "appName": "TunePulse",
     "appType": "app",
     "version": {
-      "code": 5,
-      "name": "2.1.1"
+      "code": 6,
+      "name": "2.2.0"
     },
     "icon": "icon.png",
     "vender": "community",
-    "description": "Mini YouTube Music Controller for Amazfit Bip 5"
+    "description": "TunePulse — Unofficial remote music controller for Amazfit Bip 5"
   },
   "permissions": [
     "device:os.bg_service"
@@ -45,7 +45,13 @@
   },
   "i18n": {
     "en-US": {
-      "appName": "YT Music"
+      "appName": "TunePulse"
+    },
+    "pt-BR": {
+      "appName": "TunePulse"
+    },
+    "es-ES": {
+      "appName": "TunePulse"
     }
   },
   "defaultLanguage": "en-US"
