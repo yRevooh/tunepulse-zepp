@@ -106,11 +106,15 @@ class BridgeService : Service() {
         executor.execute {
             try {
                 serverSocket?.close()
-                val ss = ServerSocket(PORT, 16, InetAddress.getByName("127.0.0.1"))
+                val ss = ServerSocket().apply {
+                    reuseAddress = true
+                    bind(java.net.InetSocketAddress(InetAddress.getByName("127.0.0.1"), PORT), 32)
+                }
                 serverSocket = ss
                 lastEvent = "Servidor ativo em 127.0.0.1:$PORT"
                 while (isRunning && !ss.isClosed) {
                     val client = ss.accept()
+                    client.tcpNoDelay = true
                     executor.execute { handleClient(client) }
                 }
             } catch (e: Exception) {
@@ -127,6 +131,10 @@ class BridgeService : Service() {
                 s.soTimeout = 18000
                 val reader = BufferedReader(InputStreamReader(s.getInputStream()))
                 val reqLine = reader.readLine() ?: return
+                while (true) {
+                    val hdr = reader.readLine()
+                    if (hdr.isNullOrEmpty()) break
+                }
                 val parts = reqLine.split(" ")
                 val path = if (parts.size >= 2) parts[1] else "/"
                 val params = parseQuery(path)
