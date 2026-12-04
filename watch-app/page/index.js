@@ -1,4 +1,4 @@
-import { createWidget, deleteWidget, widget, align } from '@zos/ui'
+import { createWidget, deleteWidget, widget, align, prop } from '@zos/ui'
 
 const APP_ID = 1094822
 let ble = null
@@ -12,11 +12,24 @@ let sessMap = {}
 
 let uiW = []
 let bodyW = []
-let progW = []
+let playerBuilt = false
+let cardBgW = null
+let cardBarW = null
+let titleW = null
+let artistW = null
+let barFillW = null
+let timeTextW = null
+let seekBackW = null
+let seekFwdW = null
 let volW = null
 let playBtnW = null
 let likeBtnW = null
 let qW = null
+let lastBarW = -1
+let lastAccent = -1
+let lastBg = -1
+let posBase = 0
+let posBaseAt = 0
 let tickTimer = null
 let syncTimer = null
 let stateBusy = false
@@ -26,6 +39,7 @@ let activeTab = 'pl'
 let queryText = ''
 let plCache = null
 let recCache = null
+let tracksCache = {}
 let lang = 'en'
 
 const STR = {
@@ -304,10 +318,22 @@ function clearList(arr) {
   arr.length = 0
 }
 
-function clearSingles() {
-  if (volW) { try { deleteWidget(volW) } catch (e) {} volW = null }
-  if (playBtnW) { try { deleteWidget(playBtnW) } catch (e) {} playBtnW = null }
-  if (likeBtnW) { try { deleteWidget(likeBtnW) } catch (e) {} likeBtnW = null }
+function resetPlayerRefs() {
+  playerBuilt = false
+  cardBgW = null
+  cardBarW = null
+  titleW = null
+  artistW = null
+  barFillW = null
+  timeTextW = null
+  seekBackW = null
+  seekFwdW = null
+  volW = null
+  playBtnW = null
+  likeBtnW = null
+  lastBarW = -1
+  lastAccent = -1
+  lastBg = -1
 }
 
 function addUi(type, props) {
@@ -327,18 +353,23 @@ function stopTimers() {
   if (syncTimer) { clearTimeout(syncTimer); syncTimer = null }
 }
 
+function setPosAnchor(sec) {
+  st.pos = Math.max(0, sec || 0)
+  posBase = st.pos
+  posBaseAt = Date.now()
+}
+
 function syncState(redraw, prevTitle, retriesLeft) {
   if (stateBusy) return
   stateBusy = true
   req({ method: 'GET_STATE' }, 5000, (err, d) => {
     stateBusy = false
     if (!err && d && !d.error) {
-      const oldTitle = st.title
       if (d.title) st.title = String(d.title)
       if (d.artist !== undefined) st.artist = String(d.artist)
       st.playing = !!d.playing
-      if (typeof d.pos === 'number') st.pos = d.pos
       if (typeof d.dur === 'number') st.dur = d.dur
+      if (typeof d.pos === 'number') setPosAnchor(d.pos)
       if (typeof d.vol === 'number') st.vol = d.vol
       if (typeof d.accent === 'number' && d.accent > 0) st.accent = d.accent
       if (typeof d.bg === 'number' && d.bg > 0) st.bg = d.bg
@@ -350,7 +381,7 @@ function syncState(redraw, prevTitle, retriesLeft) {
       // Se pediu troca de faixa e ainda nao atualizou no celular, tenta de novo rapidamente
       const stillWaiting = prevTitle === '__DUR__' ? (st.dur === 0) : (st.title === prevTitle)
       if (prevTitle !== undefined && retriesLeft > 0 && stillWaiting) {
-        scheduleSyncAfter(700, prevTitle, retriesLeft - 1)
+        scheduleSyncAfter(650, prevTitle, retriesLeft - 1)
       }
     }
   })
@@ -368,120 +399,135 @@ function startLocalTick() {
   if (tickTimer) { clearTimeout(tickTimer); tickTimer = null }
   if (viewMode !== 'player') return
   tickTimer = setTimeout(function tick() {
-    if (viewMode !== 'player') return
-    if (st.playing && (st.dur === 0 || st.pos < st.dur)) {
-      st.pos = st.dur > 0 ? Math.min(st.dur, st.pos + 5) : st.pos + 5
-      drawPlayerProgress()
-      if (st.dur > 0 && st.pos >= st.dur) {
-        scheduleSyncAfter(600, st.title, 2)
+    if (viewMode !== 'player' || !playerBuilt) return
+    if (st.playing) {
+      const elapsed = Math.floor((Date.now() - posBaseAt) / 1000)
+      const nextPos = posBase + Math.max(0, elapsed)
+      const clamped = st.dur > 0 ? Math.min(st.dur, nextPos) : nextPos
+      if (clamped !== st.pos) {
+        st.pos = clamped
+        updateProgressInPlace()
+        if (st.dur > 0 && st.pos >= st.dur) {
+          scheduleSyncAfter(500, st.title, 2)
+        }
       }
     }
-    tickTimer = setTimeout(tick, 5000)
-  }, 5000)
+    tickTimer = setTimeout(tick, 1000)
+  }, 1000)
 }
 
-function redrawVolText() {
-  if (viewMode !== 'player') return
-  if (volW) { try { deleteWidget(volW) } catch (e) {} }
-  volW = createWidget(widget.TEXT, {
-    x: 108, y: 332, w: 104, h: 24, color: 0xdddddd,
-    text_size: 15, align_h: align.CENTER_H,
-    text: 'Vol ' + st.vol + '%'
-  })
+function updateVolInPlace() {
+  if (viewMode !== 'player' || !volW) return
+  try { volW.setProperty(prop.TEXT, 'Vol ' + st.vol + '%') } catch (e) {}
 }
 
-function redrawPlayBtn() {
-  if (viewMode !== 'player') return
-  if (playBtnW) { try { deleteWidget(playBtnW) } catch (e) {} }
-  playBtnW = createWidget(widget.BUTTON, {
-    x: 120, y: 196, w: 80, h: 66, radius: 33,
-    normal_color: st.accent, press_color: 0xffffff,
-    text: st.playing ? '||' : '>', text_size: 26,
-    click_func: () => sendCmd('playpause')
-  })
+function updatePlayBtnInPlace() {
+  if (viewMode !== 'player' || !playBtnW) return
+  try {
+    playBtnW.setProperty(prop.MORE, {
+      x: 120, y: 196, w: 80, h: 66, radius: 33,
+      normal_color: st.accent, press_color: 0xffffff,
+      text: st.playing ? '||' : '>', text_size: 26
+    })
+  } catch (e) {}
 }
 
-function redrawLikeBtn() {
-  if (viewMode !== 'player') return
-  if (likeBtnW) { try { deleteWidget(likeBtnW) } catch (e) {} }
-  likeBtnW = createWidget(widget.BUTTON, {
-    x: 14, y: 274, w: 68, h: 40, radius: 20,
-    normal_color: st.liked ? st.accent : 0x1e1e1e, press_color: 0xff3355,
-    text: st.liked ? 'Like*' : 'Like', text_size: 14,
-    click_func: () => sendCmd('like')
-  })
+function updateLikeBtnInPlace() {
+  if (viewMode !== 'player' || !likeBtnW) return
+  try {
+    likeBtnW.setProperty(prop.MORE, {
+      x: 14, y: 274, w: 68, h: 40, radius: 20,
+      normal_color: st.liked ? st.accent : 0x1e1e1e, press_color: 0xff3355,
+      text: st.liked ? 'Like*' : 'Like', text_size: 14
+    })
+  } catch (e) {}
+}
+
+function updateProgressInPlace() {
+  if (viewMode !== 'player' || !playerBuilt) return
+  try {
+    if (timeTextW) {
+      timeTextW.setProperty(prop.TEXT, fmtTime(st.pos) + ' / ' + fmtTime(st.dur))
+    }
+    const pct = st.dur > 0 ? Math.min(1, st.pos / st.dur) : 0
+    const fillW = Math.max(6, Math.floor(264 * pct))
+    if (barFillW && (fillW !== lastBarW || st.accent !== lastAccent)) {
+      lastBarW = fillW
+      barFillW.setProperty(prop.MORE, {
+        x: 28, y: 158, w: fillW, h: 6, radius: 3, color: st.accent
+      })
+    }
+  } catch (e) {}
+}
+
+function updatePlayerInPlace() {
+  try {
+    if (st.bg !== lastBg) {
+      lastBg = st.bg
+      if (cardBgW) cardBgW.setProperty(prop.MORE, { x: 12, y: 104, w: 296, h: 164, radius: 18, color: st.bg })
+      if (seekBackW) seekBackW.setProperty(prop.MORE, { x: 22, y: 168, w: 72, h: 24, radius: 8, normal_color: st.bg, press_color: 0x333333, text: '-15s', text_size: 13 })
+      if (seekFwdW) seekFwdW.setProperty(prop.MORE, { x: 226, y: 168, w: 72, h: 24, radius: 8, normal_color: st.bg, press_color: 0x333333, text: '+15s', text_size: 13 })
+    }
+    if (st.accent !== lastAccent) {
+      if (cardBarW) cardBarW.setProperty(prop.MORE, { x: 34, y: 104, w: 252, h: 3, color: st.accent })
+    }
+    if (titleW) titleW.setProperty(prop.TEXT, (st.title || 'TunePulse').slice(0, 22))
+    if (artistW) artistW.setProperty(prop.TEXT, (st.artist || trText('tapLib')).slice(0, 26))
+    updateProgressInPlace()
+    updatePlayBtnInPlace()
+    updateLikeBtnInPlace()
+    updateVolInPlace()
+    lastAccent = st.accent
+  } catch (e) {}
 }
 
 function sendCmd(cmd, arg) {
   if (cmd === 'playpause') {
     st.playing = !st.playing
-    if (viewMode === 'player') redrawPlayBtn()
+    setPosAnchor(st.pos)
+    if (viewMode === 'player') updatePlayBtnInPlace()
     else if (viewMode === 'library') drawMiniBar()
   } else if (cmd === 'volup') {
     st.vol = Math.min(100, st.vol + 7)
-    redrawVolText()
+    updateVolInPlace()
   } else if (cmd === 'voldown') {
     st.vol = Math.max(0, st.vol - 7)
-    redrawVolText()
+    updateVolInPlace()
   } else if (cmd === 'like') {
     st.liked = !st.liked
-    redrawLikeBtn()
+    updateLikeBtnInPlace()
   } else if (cmd === 'seekfwd') {
-    st.pos = st.dur > 0 ? Math.min(st.dur, st.pos + 15) : st.pos + 15
-    drawPlayerProgress()
+    setPosAnchor(st.dur > 0 ? Math.min(st.dur, st.pos + 15) : st.pos + 15)
+    updateProgressInPlace()
   } else if (cmd === 'seekback') {
-    st.pos = Math.max(0, st.pos - 15)
-    drawPlayerProgress()
+    setPosAnchor(Math.max(0, st.pos - 15))
+    updateProgressInPlace()
   }
 
   const beforeTitle = st.title
   req({ method: 'MEDIA_CMD', params: { cmd, arg: arg !== undefined ? arg : '' } }, 5000, (err, d) => {
     if (!err && d && typeof d.vol === 'number' && (cmd === 'volup' || cmd === 'voldown')) {
       st.vol = d.vol
-      redrawVolText()
+      updateVolInPlace()
       return
     }
     if (cmd === 'next' || cmd === 'prev' || cmd === 'queueitem' || cmd === 'dislike') {
-      scheduleSyncAfter(400, beforeTitle, 2)
+      scheduleSyncAfter(380, beforeTitle, 2)
     }
   })
 }
 
-function drawPlayerProgress() {
-  clearList(progW)
-  const pct = st.dur > 0 ? Math.min(1, st.pos / st.dur) : 0
-  const fillW = Math.max(6, Math.floor(264 * pct))
-  progW.push(createWidget(widget.FILL_RECT, {
-    x: 28, y: 158, w: 264, h: 6, radius: 3, color: 0x2c2c2c
-  }))
-  progW.push(createWidget(widget.FILL_RECT, {
-    x: 28, y: 158, w: fillW, h: 6, radius: 3, color: st.accent
-  }))
-  progW.push(createWidget(widget.BUTTON, {
-    x: 22, y: 168, w: 72, h: 24, radius: 8,
-    normal_color: st.bg, press_color: 0x333333,
-    text: '-15s', text_size: 13,
-    click_func: () => sendCmd('seekback')
-  }))
-  progW.push(createWidget(widget.TEXT, {
-    x: 98, y: 170, w: 124, h: 20, color: 0xbbbbbb,
-    text_size: 13, align_h: align.CENTER_H,
-    text: fmtTime(st.pos) + ' / ' + fmtTime(st.dur)
-  }))
-  progW.push(createWidget(widget.BUTTON, {
-    x: 226, y: 168, w: 72, h: 24, radius: 8,
-    normal_color: st.bg, press_color: 0x333333,
-    text: '+15s', text_size: 13,
-    click_func: () => sendCmd('seekfwd')
-  }))
-}
-
 function drawPlayer() {
+  if (viewMode === 'player' && playerBuilt) {
+    updatePlayerInPlace()
+    startLocalTick()
+    return
+  }
+
   viewMode = 'player'
   clearList(bodyW)
   clearList(uiW)
-  clearList(progW)
-  clearSingles()
+  resetPlayerRefs()
 
   addUi(widget.BUTTON, {
     x: 12, y: 66, w: 112, h: 32, radius: 16,
@@ -496,25 +542,50 @@ function drawPlayer() {
     click_func: openLibrary
   })
 
-  addUi(widget.FILL_RECT, {
+  cardBgW = addUi(widget.FILL_RECT, {
     x: 12, y: 104, w: 296, h: 164, radius: 18, color: st.bg
   })
-  addUi(widget.FILL_RECT, {
+  cardBarW = addUi(widget.FILL_RECT, {
     x: 34, y: 104, w: 252, h: 3, color: st.accent
   })
 
-  addUi(widget.TEXT, {
+  titleW = addUi(widget.TEXT, {
     x: 20, y: 110, w: 280, h: 26, color: 0xffffff,
     text_size: 19, align_h: align.CENTER_H,
     text: (st.title || 'TunePulse').slice(0, 22)
   })
-  addUi(widget.TEXT, {
+  artistW = addUi(widget.TEXT, {
     x: 20, y: 136, w: 280, h: 20, color: 0xcccccc,
     text_size: 14, align_h: align.CENTER_H,
     text: (st.artist || trText('tapLib')).slice(0, 26)
   })
 
-  drawPlayerProgress()
+  addUi(widget.FILL_RECT, {
+    x: 28, y: 158, w: 264, h: 6, radius: 3, color: 0x2c2c2c
+  })
+  const pct = st.dur > 0 ? Math.min(1, st.pos / st.dur) : 0
+  const fillW = Math.max(6, Math.floor(264 * pct))
+  lastBarW = fillW
+  barFillW = addUi(widget.FILL_RECT, {
+    x: 28, y: 158, w: fillW, h: 6, radius: 3, color: st.accent
+  })
+  seekBackW = addUi(widget.BUTTON, {
+    x: 22, y: 168, w: 72, h: 24, radius: 8,
+    normal_color: st.bg, press_color: 0x333333,
+    text: '-15s', text_size: 13,
+    click_func: () => sendCmd('seekback')
+  })
+  timeTextW = addUi(widget.TEXT, {
+    x: 98, y: 170, w: 124, h: 20, color: 0xbbbbbb,
+    text_size: 13, align_h: align.CENTER_H,
+    text: fmtTime(st.pos) + ' / ' + fmtTime(st.dur)
+  })
+  seekFwdW = addUi(widget.BUTTON, {
+    x: 226, y: 168, w: 72, h: 24, radius: 8,
+    normal_color: st.bg, press_color: 0x333333,
+    text: '+15s', text_size: 13,
+    click_func: () => sendCmd('seekfwd')
+  })
 
   addUi(widget.BUTTON, {
     x: 26, y: 204, w: 74, h: 50, radius: 25,
@@ -522,7 +593,12 @@ function drawPlayer() {
     text: '|<', text_size: 20,
     click_func: () => sendCmd('prev')
   })
-  redrawPlayBtn()
+  playBtnW = addUi(widget.BUTTON, {
+    x: 120, y: 196, w: 80, h: 66, radius: 33,
+    normal_color: st.accent, press_color: 0xffffff,
+    text: st.playing ? '||' : '>', text_size: 26,
+    click_func: () => sendCmd('playpause')
+  })
   addUi(widget.BUTTON, {
     x: 220, y: 204, w: 74, h: 50, radius: 25,
     normal_color: 0x242424, press_color: 0x444444,
@@ -530,7 +606,12 @@ function drawPlayer() {
     click_func: () => sendCmd('next')
   })
 
-  redrawLikeBtn()
+  likeBtnW = addUi(widget.BUTTON, {
+    x: 14, y: 274, w: 68, h: 40, radius: 20,
+    normal_color: st.liked ? st.accent : 0x1e1e1e, press_color: 0xff3355,
+    text: st.liked ? 'Like*' : 'Like', text_size: 14,
+    click_func: () => sendCmd('like')
+  })
   addUi(widget.BUTTON, {
     x: 88, y: 274, w: 68, h: 40, radius: 20,
     normal_color: 0x1e1e1e, press_color: 0x444444,
@@ -556,7 +637,11 @@ function drawPlayer() {
     text: '-', text_size: 24,
     click_func: () => sendCmd('voldown')
   })
-  redrawVolText()
+  volW = addUi(widget.TEXT, {
+    x: 108, y: 332, w: 104, h: 24, color: 0xdddddd,
+    text_size: 15, align_h: align.CENTER_H,
+    text: 'Vol ' + st.vol + '%'
+  })
   addUi(widget.BUTTON, {
     x: 220, y: 322, w: 78, h: 44, radius: 22,
     normal_color: 0x1a1a1a, press_color: st.accent,
@@ -564,15 +649,17 @@ function drawPlayer() {
     click_func: () => sendCmd('volup')
   })
 
+  lastAccent = st.accent
+  lastBg = st.bg
+  playerBuilt = true
   startLocalTick()
 }
 
 function openQueue() {
   stopTimers()
-  clearList(progW)
   clearList(uiW)
   clearList(bodyW)
-  clearSingles()
+  resetPlayerRefs()
   viewMode = 'queue'
 
   addUi(widget.BUTTON, {
@@ -613,7 +700,7 @@ function openQueue() {
 
 function drawMiniBar() {
   clearList(uiW)
-  clearSingles()
+  resetPlayerRefs()
 
   addUi(widget.BUTTON, {
     x: 10, y: 66, w: 244, h: 42, radius: 14,
@@ -647,7 +734,7 @@ function drawMiniBar() {
 
 function openLibrary() {
   stopTimers()
-  clearList(progW)
+  resetPlayerRefs()
   viewMode = 'library'
   drawMiniBar()
   if (activeTab === 'rec') loadRecommended(false)
@@ -675,12 +762,12 @@ function playTrack(tr, listId) {
   st.title = (tr.title || 'TunePulse').slice(0, 26)
   st.artist = trText('loading')
   st.playing = true
-  st.pos = 0
+  setPosAnchor(0)
   st.dur = 0
   drawPlayer()
   // Mantem listId quando vindo de playlist para que >| va para a proxima musica da playlist
   req({ method: 'PLAY_TRACK', params: { videoId: tr.videoId, listId: listId || '' } }, 8000, () => {
-    scheduleSyncAfter(1200, '__DUR__', 3)
+    scheduleSyncAfter(1000, '__DUR__', 3)
   })
 }
 
@@ -750,43 +837,52 @@ function loadRecommended(force) {
   })
 }
 
+function renderTracks(listId, plTitle, tracks) {
+  clearList(bodyW)
+  addBody(widget.BUTTON, {
+    x: 12, y: 162, w: 108, h: 40, radius: 12,
+    normal_color: 0x2a2a2a, press_color: 0x444444,
+    text: trText('back'), text_size: 16, click_func: () => loadPlaylists(false)
+  })
+  addBody(widget.BUTTON, {
+    x: 128, y: 162, w: 180, h: 40, radius: 12,
+    normal_color: st.accent, press_color: 0xff3355,
+    text: trText('playAll'), text_size: 16,
+    click_func: () => {
+      st.title = (plTitle || 'Playlist').slice(0, 26)
+      st.artist = trText('loading')
+      st.playing = true
+      setPosAnchor(0)
+      st.dur = 0
+      drawPlayer()
+      req({ method: 'PLAY_LIST', params: { listId } }, 8000, () => {
+        scheduleSyncAfter(1000, '__DUR__', 3)
+      })
+    }
+  })
+  for (let i = 0; i < tracks.length; i++) {
+    const tr = tracks[i]
+    addBody(widget.BUTTON, {
+      x: 12, y: 210 + i * 52, w: 296, h: 44, radius: 12,
+      normal_color: 0x181818, press_color: st.accent,
+      text: (i + 1) + '. ' + (tr.title || 'Track').slice(0, 20), text_size: 17,
+      click_func: () => playTrack(tr, listId)
+    })
+  }
+}
+
 function loadTracks(listId, plTitle) {
+  if (tracksCache[listId] && tracksCache[listId].length) {
+    renderTracks(listId, plTitle, tracksCache[listId])
+    return
+  }
   showMsg(trText('loadTr'), null)
   req({ method: 'GET_TRACKS', params: { playlistId: listId } }, 12000, (err, d) => {
     if (viewMode !== 'library') return
     if (err || (d && d.error)) { showMsg(err || d.error, () => loadTracks(listId, plTitle)); return }
-    clearList(bodyW)
     const tracks = (d && d.result) || []
-    addBody(widget.BUTTON, {
-      x: 12, y: 162, w: 108, h: 40, radius: 12,
-      normal_color: 0x2a2a2a, press_color: 0x444444,
-      text: trText('back'), text_size: 16, click_func: () => loadPlaylists(false)
-    })
-    addBody(widget.BUTTON, {
-      x: 128, y: 162, w: 180, h: 40, radius: 12,
-      normal_color: st.accent, press_color: 0xff3355,
-      text: trText('playAll'), text_size: 16,
-      click_func: () => {
-        st.title = (plTitle || 'Playlist').slice(0, 26)
-        st.artist = trText('loading')
-        st.playing = true
-        st.pos = 0
-        st.dur = 0
-        drawPlayer()
-        req({ method: 'PLAY_LIST', params: { listId } }, 8000, () => {
-          scheduleSyncAfter(1200, '__DUR__', 3)
-        })
-      }
-    })
-    for (let i = 0; i < tracks.length; i++) {
-      const tr = tracks[i]
-      addBody(widget.BUTTON, {
-        x: 12, y: 210 + i * 52, w: 296, h: 44, radius: 12,
-        normal_color: 0x181818, press_color: st.accent,
-        text: (i + 1) + '. ' + (tr.title || 'Track').slice(0, 20), text_size: 17,
-        click_func: () => playTrack(tr, listId)
-      })
-    }
+    tracksCache[listId] = tracks
+    renderTracks(listId, plTitle, tracks)
   })
 }
 
@@ -896,6 +992,6 @@ Page({
     st.artist = trText('ready')
     createWidget(widget.FILL_RECT, { x: 0, y: 0, w: 320, h: 380, color: 0x050505 })
     drawPlayer()
-    setTimeout(() => syncState(true), 300)
+    setTimeout(() => syncState(true), 50)
   }
 })
