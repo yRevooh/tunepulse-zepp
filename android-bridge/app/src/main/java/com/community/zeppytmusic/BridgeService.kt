@@ -163,6 +163,9 @@ class BridgeService : Service() {
                         params.containsKey("state") -> {
                             MediaNotificationListener.getPlaybackState(this)
                         }
+                        params.containsKey("queue") -> {
+                            MediaNotificationListener.getQueue(this)
+                        }
                         params.containsKey("voice") -> {
                             lastEvent = "Ouvindo voz..."
                             val (text, err) = captureVoice()
@@ -173,7 +176,8 @@ class BridgeService : Service() {
                         }
                         params.containsKey("cmd") -> {
                             val cmd = params["cmd"].orEmpty()
-                            val res = MediaNotificationListener.dispatchCommand(this, cmd)
+                            val arg = params["arg"].orEmpty()
+                            val res = MediaNotificationListener.dispatchCommand(this, cmd, arg)
                             lastEvent = "Cmd: $cmd ($res)"
                             JSONObject()
                                 .put("ok", true)
