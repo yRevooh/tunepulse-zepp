@@ -327,12 +327,13 @@ function stopTimers() {
   if (syncTimer) { clearTimeout(syncTimer); syncTimer = null }
 }
 
-function syncState(redraw) {
+function syncState(redraw, prevTitle, retriesLeft) {
   if (stateBusy) return
   stateBusy = true
   req({ method: 'GET_STATE' }, 5000, (err, d) => {
     stateBusy = false
     if (!err && d && !d.error) {
+      const oldTitle = st.title
       if (d.title) st.title = String(d.title)
       if (d.artist !== undefined) st.artist = String(d.artist)
       st.playing = !!d.playing
@@ -346,15 +347,20 @@ function syncState(redraw) {
         if (viewMode === 'player') drawPlayer()
         else if (viewMode === 'library') drawMiniBar()
       }
+      // Se pediu troca de faixa e ainda nao atualizou no celular, tenta de novo rapidamente
+      const stillWaiting = prevTitle === '__DUR__' ? (st.dur === 0) : (st.title === prevTitle)
+      if (prevTitle !== undefined && retriesLeft > 0 && stillWaiting) {
+        scheduleSyncAfter(700, prevTitle, retriesLeft - 1)
+      }
     }
   })
 }
 
-function scheduleSyncAfter(ms) {
+function scheduleSyncAfter(ms, prevTitle, retriesLeft) {
   if (syncTimer) { clearTimeout(syncTimer); syncTimer = null }
   syncTimer = setTimeout(() => {
     syncTimer = null
-    syncState(true)
+    syncState(true, prevTitle, retriesLeft || 0)
   }, ms)
 }
 
@@ -366,6 +372,9 @@ function startLocalTick() {
     if (st.playing && (st.dur === 0 || st.pos < st.dur)) {
       st.pos = st.dur > 0 ? Math.min(st.dur, st.pos + 5) : st.pos + 5
       drawPlayerProgress()
+      if (st.dur > 0 && st.pos >= st.dur) {
+        scheduleSyncAfter(600, st.title, 2)
+      }
     }
     tickTimer = setTimeout(tick, 5000)
   }, 5000)
@@ -425,14 +434,15 @@ function sendCmd(cmd, arg) {
     drawPlayerProgress()
   }
 
+  const beforeTitle = st.title
   req({ method: 'MEDIA_CMD', params: { cmd, arg: arg !== undefined ? arg : '' } }, 5000, (err, d) => {
     if (!err && d && typeof d.vol === 'number' && (cmd === 'volup' || cmd === 'voldown')) {
       st.vol = d.vol
       redrawVolText()
       return
     }
-    if (cmd === 'next' || cmd === 'prev' || cmd === 'queueitem') {
-      scheduleSyncAfter(1400)
+    if (cmd === 'next' || cmd === 'prev' || cmd === 'queueitem' || cmd === 'dislike') {
+      scheduleSyncAfter(400, beforeTitle, 2)
     }
   })
 }
@@ -670,7 +680,7 @@ function playTrack(tr, listId) {
   drawPlayer()
   // Mantem listId quando vindo de playlist para que >| va para a proxima musica da playlist
   req({ method: 'PLAY_TRACK', params: { videoId: tr.videoId, listId: listId || '' } }, 8000, () => {
-    scheduleSyncAfter(3800)
+    scheduleSyncAfter(1200, '__DUR__', 3)
   })
 }
 
@@ -764,7 +774,7 @@ function loadTracks(listId, plTitle) {
         st.dur = 0
         drawPlayer()
         req({ method: 'PLAY_LIST', params: { listId } }, 8000, () => {
-          scheduleSyncAfter(3800)
+          scheduleSyncAfter(1200, '__DUR__', 3)
         })
       }
     })
