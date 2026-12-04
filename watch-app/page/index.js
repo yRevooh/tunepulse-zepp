@@ -1,0 +1,619 @@
+import { createWidget, deleteWidget, widget, align } from '@zos/ui'
+
+const APP_ID = 1094822
+let ble = null
+let bleReady = false
+let sidePort = 0
+let traceSeq = 10001
+let shakeTimer = null
+let shakeQ = []
+let reqMap = {}
+let sessMap = {}
+
+let uiW = []
+let bodyW = []
+let progW = []
+let volW = null
+let playBtnW = null
+let qW = null
+let tickTimer = null
+let syncTimer = null
+let stateBusy = false
+
+let viewMode = 'player'
+let activeTab = 'pl'
+let queryText = ''
+
+let st = {
+  title: 'YouTube Music',
+  artist: 'Pronto',
+  playing: false,
+  pos: 0,
+  dur: 0,
+  vol: 50
+}
+
+function fmtTime(sec) {
+  const s = Math.max(0, Math.floor(sec || 0))
+  const m = Math.floor(s / 60)
+  const r = s % 60
+  return (m < 10 ? '0' : '') + m + ':' + (r < 10 ? '0' : '') + r
+}
+
+function makeBin(type, p2, pBuf) {
+  const b = Buffer.alloc(16 + pBuf.byteLength)
+  b.writeUInt8(1, 0)
+  b.writeUInt8(1, 1)
+  b.writeUInt16LE(type, 2)
+  b.writeUInt16LE(20, 4)
+  b.writeUInt16LE(p2, 6)
+  b.writeUInt32LE(APP_ID, 8)
+  b.writeUInt32LE(0, 12)
+  b.fill(pBuf, 16, 16 + pBuf.byteLength)
+  return b
+}
+
+function makePayload(tid, obj) {
+  const d = Buffer.from(JSON.stringify(obj), 'utf-8')
+  const b = Buffer.alloc(66 + d.byteLength)
+  b.writeUInt32LE(tid, 0)
+  b.writeUInt32LE(0, 4)
+  b.writeUInt32LE(1001, 8)
+  b.writeUInt32LE(1, 12)
+  b.writeUInt32LE(d.byteLength, 16)
+  b.writeUInt32LE(d.byteLength, 20)
+  b.writeUInt8(1, 24)
+  b.writeUInt8(1, 25)
+  b.writeUInt32LE(Date.now() % 10000000, 26)
+  b.writeUInt8(2, 54)
+  b.writeUInt8(2, 55)
+  b.fill(d, 66, 66 + d.byteLength)
+  return b
+}
+
+function doneShake(err) {
+  if (shakeTimer) { clearTimeout(shakeTimer); shakeTimer = null }
+  const q = shakeQ
+  shakeQ = []
+  for (let i = 0; i < q.length; i++) q[i](err)
+}
+
+function onRx(_idx, data) {
+  try {
+    const b = Buffer.from(data)
+    if (b.byteLength < 16) return
+    const f = b.readUInt8(0)
+    const t = b.readUInt16LE(2)
+    const p2 = b.readUInt16LE(6)
+    if (f === 1 && t === 1) {
+      sidePort = p2
+      doneShake(null)
+    } else if (f === 1 && (t === 4 || t === 5)) {
+      const p = b.subarray(16)
+      if (p.byteLength < 66) return
+      const tid = p.readUInt32LE(0)
+      const seq = p.readUInt32LE(12)
+      const len = p.readUInt32LE(20)
+      const op = p.readUInt8(25)
+      if (!sessMap[tid]) sessMap[tid] = { c: {}, n: 0, cnt: 0 }
+      const s = sessMap[tid]
+      if (!s.c[seq]) { s.c[seq] = p.subarray(66, 66 + len); s.n++ }
+      if (op === 1) s.cnt = seq
+      if (s.cnt > 0 && s.n === s.cnt) {
+        const arr = []
+        for (let i = 1; i <= s.cnt; i++) arr.push(s.c[i])
+        delete sessMap[tid]
+        const h = reqMap[tid]
+        if (h) {
+          delete reqMap[tid]
+          if (h.t) clearTimeout(h.t)
+          try {
+            h.cb(null, JSON.parse(Buffer.concat(arr).toString('utf-8')))
+          } catch (e) {
+            h.cb('Erro JSON', null)
+          }
+        }
+      }
+    } else if (f === 1 && t === 2) {
+      sidePort = 0
+    }
+  } catch (e) {}
+}
+
+function req(payload, ms, cb) {
+  try {
+    if (!ble) ble = __$$R$$__('@zos/ble')
+    if (!bleReady) {
+      bleReady = true
+      ble.createConnect(onRx)
+    }
+    if (!ble.connectStatus()) {
+      cb('Bluetooth desconectado', null)
+      return
+    }
+    const run = (err) => {
+      if (err) { cb(err, null); return }
+      const tid = traceSeq++
+      const t = setTimeout(() => {
+        if (reqMap[tid]) {
+          delete reqMap[tid]
+          sidePort = 0
+          cb('Timeout: abra o Zepp App', null)
+        }
+      }, ms || 12000)
+      reqMap[tid] = { t, cb }
+      const frame = makeBin(4, sidePort, makePayload(tid, payload))
+      ble.send(frame.buffer, frame.byteLength)
+    }
+    if (sidePort > 0) { run(null); return }
+    shakeQ.push(run)
+    if (shakeTimer) return
+    shakeTimer = setTimeout(() => {
+      sidePort = 0
+      doneShake('Zepp App nao respondeu')
+    }, 5000)
+    const shake = makeBin(1, 0, Buffer.from([APP_ID & 0xff]))
+    ble.send(shake.buffer, shake.byteLength)
+  } catch (e) {
+    cb(String(e), null)
+  }
+}
+
+function clearList(arr) {
+  for (let i = 0; i < arr.length; i++) {
+    try { deleteWidget(arr[i]) } catch (e) {}
+  }
+  arr.length = 0
+}
+
+function addUi(type, props) {
+  const w = createWidget(type, props)
+  uiW.push(w)
+  return w
+}
+
+function addBody(type, props) {
+  const w = createWidget(type, props)
+  bodyW.push(w)
+  return w
+}
+
+function stopTimers() {
+  if (tickTimer) { clearTimeout(tickTimer); tickTimer = null }
+  if (syncTimer) { clearTimeout(syncTimer); syncTimer = null }
+}
+
+function syncState(redraw) {
+  if (stateBusy) return
+  stateBusy = true
+  req({ method: 'GET_STATE' }, 5000, (err, d) => {
+    stateBusy = false
+    if (!err && d && !d.error) {
+      if (d.title) st.title = String(d.title)
+      if (d.artist !== undefined) st.artist = String(d.artist)
+      st.playing = !!d.playing
+      if (typeof d.pos === 'number') st.pos = d.pos
+      if (typeof d.dur === 'number') st.dur = d.dur
+      if (typeof d.vol === 'number') st.vol = d.vol
+      if (redraw) {
+        if (viewMode === 'player') drawPlayer()
+        else drawMiniBar()
+      }
+    }
+  })
+}
+
+function scheduleSyncAfter(ms) {
+  if (syncTimer) { clearTimeout(syncTimer); syncTimer = null }
+  syncTimer = setTimeout(() => {
+    syncTimer = null
+    syncState(true)
+  }, ms)
+}
+
+function startLocalTick() {
+  if (tickTimer) { clearTimeout(tickTimer); tickTimer = null }
+  if (viewMode !== 'player') return
+  tickTimer = setTimeout(function tick() {
+    if (viewMode !== 'player') return
+    if (st.playing && (st.dur === 0 || st.pos < st.dur)) {
+      st.pos++
+      drawPlayerProgress()
+    }
+    tickTimer = setTimeout(tick, 1000)
+  }, 1000)
+}
+
+function redrawVolText() {
+  if (viewMode !== 'player') return
+  if (volW) { try { deleteWidget(volW) } catch (e) {} }
+  volW = createWidget(widget.TEXT, {
+    x: 106, y: 306, w: 108, h: 26, color: 0xcccccc,
+    text_size: 16, align_h: align.CENTER_H,
+    text: 'Vol ' + st.vol + '%'
+  })
+}
+
+function redrawPlayBtn() {
+  if (viewMode !== 'player') return
+  if (playBtnW) { try { deleteWidget(playBtnW) } catch (e) {} }
+  playBtnW = createWidget(widget.BUTTON, {
+    x: 118, y: 202, w: 84, h: 76, radius: 38,
+    normal_color: 0xe60023, press_color: 0xff3355,
+    text: st.playing ? '||' : '>', text_size: 28,
+    click_func: () => sendCmd('playpause')
+  })
+}
+
+function sendCmd(cmd) {
+  if (cmd === 'playpause') {
+    st.playing = !st.playing
+    if (viewMode === 'player') redrawPlayBtn()
+    else drawMiniBar()
+  } else if (cmd === 'volup') {
+    st.vol = Math.min(100, st.vol + 7)
+    redrawVolText()
+  } else if (cmd === 'voldown') {
+    st.vol = Math.max(0, st.vol - 7)
+    redrawVolText()
+  }
+
+  req({ method: 'MEDIA_CMD', params: { cmd } }, 5000, (err, d) => {
+    if (!err && d && typeof d.vol === 'number' && (cmd === 'volup' || cmd === 'voldown')) {
+      st.vol = d.vol
+      redrawVolText()
+      return
+    }
+    if (cmd === 'next' || cmd === 'prev') {
+      scheduleSyncAfter(1400)
+    }
+  })
+}
+
+function drawPlayerProgress() {
+  clearList(progW)
+  const pct = st.dur > 0 ? Math.min(1, st.pos / st.dur) : 0
+  const fillW = Math.max(6, Math.floor(276 * pct))
+  progW.push(createWidget(widget.FILL_RECT, {
+    x: 22, y: 164, w: 276, h: 6, radius: 3, color: 0x2a2a2a
+  }))
+  progW.push(createWidget(widget.FILL_RECT, {
+    x: 22, y: 164, w: fillW, h: 6, radius: 3, color: 0xe60023
+  }))
+  progW.push(createWidget(widget.TEXT, {
+    x: 22, y: 174, w: 100, h: 22, color: 0x999999,
+    text_size: 14, align_h: align.LEFT, text: fmtTime(st.pos)
+  }))
+  progW.push(createWidget(widget.TEXT, {
+    x: 198, y: 174, w: 100, h: 22, color: 0x999999,
+    text_size: 14, align_h: align.RIGHT, text: fmtTime(st.dur)
+  }))
+}
+
+function drawPlayer() {
+  viewMode = 'player'
+  clearList(bodyW)
+  clearList(uiW)
+  clearList(progW)
+  if (volW) { try { deleteWidget(volW) } catch (e) {} volW = null }
+  if (playBtnW) { try { deleteWidget(playBtnW) } catch (e) {} playBtnW = null }
+
+  addUi(widget.BUTTON, {
+    x: 60, y: 66, w: 200, h: 32, radius: 16,
+    normal_color: 0x1c1c1c, press_color: 0x333333,
+    text: 'v Biblioteca / Busca', text_size: 14,
+    click_func: openLibrary
+  })
+
+  addUi(widget.TEXT, {
+    x: 14, y: 106, w: 292, h: 30, color: 0xffffff,
+    text_size: 20, align_h: align.CENTER_H,
+    text: (st.title || 'YouTube Music').slice(0, 22)
+  })
+  addUi(widget.TEXT, {
+    x: 14, y: 138, w: 292, h: 22, color: 0xaaaaaa,
+    text_size: 15, align_h: align.CENTER_H,
+    text: (st.artist || 'Toque em Biblioteca').slice(0, 26)
+  })
+
+  drawPlayerProgress()
+
+  addUi(widget.BUTTON, {
+    x: 20, y: 214, w: 74, h: 52, radius: 26,
+    normal_color: 0x1e1e1e, press_color: 0x3a3a3a,
+    text: '|<', text_size: 22,
+    click_func: () => sendCmd('prev')
+  })
+  redrawPlayBtn()
+  addUi(widget.BUTTON, {
+    x: 226, y: 214, w: 74, h: 52, radius: 26,
+    normal_color: 0x1e1e1e, press_color: 0x3a3a3a,
+    text: '>|', text_size: 22,
+    click_func: () => sendCmd('next')
+  })
+
+  addUi(widget.BUTTON, {
+    x: 22, y: 296, w: 78, h: 46, radius: 23,
+    normal_color: 0x1a1a1a, press_color: 0xe60023,
+    text: '-', text_size: 26,
+    click_func: () => sendCmd('voldown')
+  })
+  redrawVolText()
+  addUi(widget.BUTTON, {
+    x: 220, y: 296, w: 78, h: 46, radius: 23,
+    normal_color: 0x1a1a1a, press_color: 0xe60023,
+    text: '+', text_size: 26,
+    click_func: () => sendCmd('volup')
+  })
+
+  startLocalTick()
+}
+
+function drawMiniBar() {
+  clearList(uiW)
+  if (volW) { try { deleteWidget(volW) } catch (e) {} volW = null }
+  if (playBtnW) { try { deleteWidget(playBtnW) } catch (e) {} playBtnW = null }
+
+  addUi(widget.BUTTON, {
+    x: 10, y: 66, w: 244, h: 42, radius: 14,
+    normal_color: 0x181818, press_color: 0x2e2e2e,
+    text: '^ ' + (st.title || 'Abrir Player').slice(0, 18), text_size: 15,
+    click_func: () => { drawPlayer(); syncState(true) }
+  })
+  addUi(widget.BUTTON, {
+    x: 260, y: 66, w: 50, h: 42, radius: 14,
+    normal_color: 0xe60023, press_color: 0xff3355,
+    text: st.playing ? '||' : '>', text_size: 18,
+    click_func: () => sendCmd('playpause')
+  })
+
+  const defs = [
+    { id: 'pl', label: 'Playlists', x: 10, fn: loadPlaylists },
+    { id: 'rec', label: 'Mix', x: 112, fn: loadRecommended },
+    { id: 'src', label: 'Buscar', x: 214, fn: openSearch }
+  ]
+  for (let i = 0; i < defs.length; i++) {
+    const d = defs[i]
+    addUi(widget.BUTTON, {
+      x: d.x, y: 116, w: 96, h: 36, radius: 18,
+      normal_color: activeTab === d.id ? 0xe60023 : 0x1e1e1e,
+      press_color: 0xff3355,
+      text: d.label, text_size: 15,
+      click_func: () => { activeTab = d.id; drawMiniBar(); d.fn() }
+    })
+  }
+}
+
+function openLibrary() {
+  stopTimers()
+  clearList(progW)
+  viewMode = 'library'
+  drawMiniBar()
+  if (activeTab === 'rec') loadRecommended()
+  else if (activeTab === 'src') openSearch()
+  else loadPlaylists()
+}
+
+function showMsg(txt, retry) {
+  clearList(bodyW)
+  qW = null
+  addBody(widget.TEXT, {
+    x: 14, y: 176, w: 292, h: 56, color: 0xff5566,
+    text_size: 16, align_h: align.CENTER_H, text: String(txt).slice(0, 42)
+  })
+  if (retry) {
+    addBody(widget.BUTTON, {
+      x: 55, y: 242, w: 210, h: 44, radius: 22,
+      normal_color: 0x2a2a2a, press_color: 0xe60023,
+      text: 'Recarregar', text_size: 17, click_func: retry
+    })
+  }
+}
+
+function playTrack(tr) {
+  st.title = (tr.title || 'Tocando').slice(0, 26)
+  st.artist = 'Carregando...'
+  st.playing = true
+  st.pos = 0
+  st.dur = 0
+  drawPlayer()
+  // Passa apenas videoId (sem &list=LM) para o YT Music tocar exatamente a faixa clicada
+  req({ method: 'PLAY_TRACK', params: { videoId: tr.videoId, listId: '' } }, 8000, () => {
+    scheduleSyncAfter(3800)
+  })
+}
+
+function loadPlaylists() {
+  showMsg('Carregando playlists...', null)
+  req({ method: 'GET_PLAYLISTS' }, 12000, (err, d) => {
+    if (viewMode !== 'library') return
+    if (err || (d && d.error)) { showMsg(err || d.error, loadPlaylists); return }
+    const list = (d && d.result) || []
+    if (!list.length) { showMsg('Sem playlists', loadPlaylists); return }
+    clearList(bodyW)
+    for (let i = 0; i < list.length; i++) {
+      const pl = list[i]
+      const isLiked = pl.id === 'LM'
+      addBody(widget.BUTTON, {
+        x: 12, y: 162 + i * 54, w: 296, h: 46, radius: 14,
+        normal_color: isLiked ? 0x3b0b16 : 0x181818, press_color: 0xe60023,
+        text: (isLiked ? '* ' : '') + (pl.title || 'Playlist').slice(0, 21),
+        text_size: 18,
+        click_func: () => loadTracks(pl.id, pl.title)
+      })
+    }
+  })
+}
+
+function loadRecommended() {
+  showMsg('Gerando mix...', null)
+  req({ method: 'GET_RECOMMENDED' }, 14000, (err, d) => {
+    if (viewMode !== 'library') return
+    if (err || (d && d.error)) { showMsg(err || d.error, loadRecommended); return }
+    const tracks = (d && d.result) || []
+    if (!tracks.length) { showMsg('Sem recomendacoes', loadRecommended); return }
+    clearList(bodyW)
+    addBody(widget.BUTTON, {
+      x: 12, y: 162, w: 296, h: 38, radius: 12,
+      normal_color: 0x262626, press_color: 0xe60023,
+      text: 'Atualizar Mix', text_size: 15, click_func: loadRecommended
+    })
+    for (let i = 0; i < tracks.length; i++) {
+      const tr = tracks[i]
+      addBody(widget.BUTTON, {
+        x: 12, y: 208 + i * 52, w: 296, h: 44, radius: 12,
+        normal_color: 0x181818, press_color: 0xe60023,
+        text: (tr.title || 'Musica').slice(0, 23), text_size: 17,
+        click_func: () => playTrack(tr)
+      })
+    }
+  })
+}
+
+function loadTracks(listId, plTitle) {
+  showMsg('Carregando faixas...', null)
+  req({ method: 'GET_TRACKS', params: { playlistId: listId } }, 12000, (err, d) => {
+    if (viewMode !== 'library') return
+    if (err || (d && d.error)) { showMsg(err || d.error, () => loadTracks(listId, plTitle)); return }
+    clearList(bodyW)
+    const tracks = (d && d.result) || []
+    addBody(widget.BUTTON, {
+      x: 12, y: 162, w: 108, h: 40, radius: 12,
+      normal_color: 0x2a2a2a, press_color: 0x444444,
+      text: '< Voltar', text_size: 16, click_func: loadPlaylists
+    })
+    addBody(widget.BUTTON, {
+      x: 128, y: 162, w: 180, h: 40, radius: 12,
+      normal_color: 0xe60023, press_color: 0xff3355,
+      text: 'Tocar Tudo', text_size: 16,
+      click_func: () => {
+        st.title = (plTitle || 'Playlist').slice(0, 26)
+        st.artist = 'Carregando...'
+        st.playing = true
+        st.pos = 0
+        st.dur = 0
+        drawPlayer()
+        req({ method: 'PLAY_LIST', params: { listId } }, 8000, () => {
+          scheduleSyncAfter(3800)
+        })
+      }
+    })
+    for (let i = 0; i < tracks.length; i++) {
+      const tr = tracks[i]
+      addBody(widget.BUTTON, {
+        x: 12, y: 210 + i * 52, w: 296, h: 44, radius: 12,
+        normal_color: 0x181818, press_color: 0xe60023,
+        text: (i + 1) + '. ' + (tr.title || 'Faixa').slice(0, 20), text_size: 17,
+        click_func: () => playTrack(tr)
+      })
+    }
+  })
+}
+
+function showSearchResults(tracks) {
+  clearList(bodyW)
+  addBody(widget.BUTTON, {
+    x: 12, y: 162, w: 144, h: 38, radius: 12,
+    normal_color: 0x2a2a2a, press_color: 0x444444,
+    text: '< Nova Busca', text_size: 15, click_func: openSearch
+  })
+  addBody(widget.BUTTON, {
+    x: 164, y: 162, w: 144, h: 38, radius: 12,
+    normal_color: 0xe60023, press_color: 0xff3355,
+    text: 'Falar (Voz)', text_size: 15, click_func: runVoiceSearch
+  })
+  for (let i = 0; i < tracks.length; i++) {
+    const tr = tracks[i]
+    addBody(widget.BUTTON, {
+      x: 12, y: 208 + i * 52, w: 296, h: 44, radius: 12,
+      normal_color: 0x181818, press_color: 0xe60023,
+      text: (tr.title || 'Musica').slice(0, 23), text_size: 17,
+      click_func: () => playTrack(tr)
+    })
+  }
+}
+
+function runTextSearch() {
+  if (!queryText.trim()) return
+  showMsg('Buscando ' + queryText + '...', null)
+  req({ method: 'SEARCH', params: { q: queryText } }, 12000, (err, d) => {
+    if (viewMode !== 'library') return
+    if (err || (d && d.error)) { showMsg(err || d.error, openSearch); return }
+    const tracks = (d && d.result) || []
+    if (!tracks.length) { showMsg('Nada encontrado', openSearch); return }
+    showSearchResults(tracks)
+  })
+}
+
+function runVoiceSearch() {
+  showMsg('Fale perto do celular...', null)
+  req({ method: 'VOICE_SEARCH' }, 20000, (err, d) => {
+    if (viewMode !== 'library') return
+    if (err || (d && d.error)) { showMsg(err || d.error, openSearch); return }
+    const tracks = (d && d.result) || []
+    if (!tracks.length) { showMsg('Nada encontrado', openSearch); return }
+    showSearchResults(tracks)
+  })
+}
+
+function redrawQuery() {
+  if (qW) { try { deleteWidget(qW) } catch (e) {} }
+  qW = addBody(widget.TEXT, {
+    x: 12, y: 210, w: 296, h: 26, color: 0xffffff,
+    text_size: 16, align_h: align.CENTER_H,
+    text: queryText ? queryText : 'Digite abaixo...'
+  })
+}
+
+function openSearch() {
+  clearList(bodyW)
+  qW = null
+  addBody(widget.BUTTON, {
+    x: 12, y: 162, w: 296, h: 40, radius: 14,
+    normal_color: 0xe60023, press_color: 0xff3355,
+    text: 'Pesquisar por Voz', text_size: 16, click_func: runVoiceSearch
+  })
+  redrawQuery()
+  const rows = ['ABCDEFG', 'HIJKLMN', 'OPQRSTU', 'VWXYZ']
+  for (let r = 0; r < rows.length; r++) {
+    const row = rows[r]
+    for (let c = 0; c < row.length; c++) {
+      const ch = row[c]
+      addBody(widget.BUTTON, {
+        x: 10 + c * 43, y: 242 + r * 40, w: 39, h: 36, radius: 8,
+        normal_color: 0x1e1e1e, press_color: 0xe60023,
+        text: ch, text_size: 15,
+        click_func: () => {
+          if (queryText.length < 24) { queryText += ch.toLowerCase(); redrawQuery() }
+        }
+      })
+    }
+  }
+  addBody(widget.BUTTON, {
+    x: 225, y: 362, w: 82, h: 36, radius: 8,
+    normal_color: 0x333333, press_color: 0x555555,
+    text: 'Apagar', text_size: 14,
+    click_func: () => { queryText = queryText.slice(0, -1); redrawQuery() }
+  })
+  addBody(widget.BUTTON, {
+    x: 10, y: 406, w: 144, h: 42, radius: 12,
+    normal_color: 0x282828, press_color: 0x444444,
+    text: 'Espaco', text_size: 15,
+    click_func: () => {
+      if (queryText.length < 24) { queryText += ' '; redrawQuery() }
+    }
+  })
+  addBody(widget.BUTTON, {
+    x: 162, y: 406, w: 148, h: 42, radius: 12,
+    normal_color: 0xe60023, press_color: 0xff3355,
+    text: 'Buscar', text_size: 16, click_func: runTextSearch
+  })
+}
+
+Page({
+  build() {
+    createWidget(widget.FILL_RECT, { x: 0, y: 0, w: 320, h: 380, color: 0x050505 })
+    drawPlayer()
+    setTimeout(() => syncState(true), 300)
+  }
+})
