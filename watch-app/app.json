@@ -5,8 +5,8 @@
     "appName": "YT Music",
     "appType": "app",
     "version": {
-      "code": 4,
-      "name": "2.1.0"
+      "code": 5,
+      "name": "2.1.1"
     },
     "icon": "icon.png",
     "vender": "community",
