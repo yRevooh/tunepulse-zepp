@@ -55,6 +55,8 @@ Read our full [Privacy Policy](PRIVACY.md). Everything runs locally on your own 
 
 ## Support the Project
 
-If TunePulse makes your workouts or daily commute better, consider supporting future development (including multi-watch support and Google Play Store publishing):
+If **TunePulse** makes your workouts or daily commute better, consider supporting future development (including Google Play Store publishing and support for more Amazfit watch models):
 
-- ☕ **[Support on Ko-fi](#)** *(add your Ko-fi link here)*
+[![Support on Ko-fi](https://img.shields.io/badge/Support%20on-Ko--fi-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/revooh)
+
+👉 **https://ko-fi.com/revooh**
