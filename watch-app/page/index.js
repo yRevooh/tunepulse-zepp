@@ -1,6 +1,6 @@
 import { createWidget, deleteWidget, widget, align, prop } from '@zos/ui'
 
-const APP_ID = 1094822
+const APP_ID = 1139575
 let ble = null
 let bleReady = false
 let sidePort = 0
