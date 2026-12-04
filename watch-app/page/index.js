@@ -59,11 +59,11 @@ const STR = {
     typeHint: 'Digite abaixo...',
     del: 'Apagar',
     space: 'Espaco',
-    emptyQ: 'Fila vazia no YT Music',
+    emptyQ: 'Fila vazia',
     loadQ: 'Carregando fila...',
-    btOff: 'Bluetooth desconectado',
-    timeout: 'Timeout: abra o Zepp App',
-    noZepp: 'Zepp App nao respondeu',
+    btOff: 'Conecte o Bluetooth',
+    timeout: 'Abra TunePulse no celular',
+    noZepp: 'Abra Zepp + TunePulse',
     liked: 'Musicas Curtidas'
   },
   en: {
@@ -98,9 +98,9 @@ const STR = {
     space: 'Space',
     emptyQ: 'Queue is empty',
     loadQ: 'Loading queue...',
-    btOff: 'Bluetooth disconnected',
-    timeout: 'Timeout: open Zepp App',
-    noZepp: 'Zepp App no response',
+    btOff: 'Connect Bluetooth',
+    timeout: 'Open TunePulse on phone',
+    noZepp: 'Open Zepp + TunePulse',
     liked: 'Liked Music'
   },
   es: {
@@ -135,9 +135,9 @@ const STR = {
     space: 'Espacio',
     emptyQ: 'Cola vacia',
     loadQ: 'Cargando cola...',
-    btOff: 'Bluetooth desconectado',
-    timeout: 'Timeout: abre Zepp App',
-    noZepp: 'Zepp App no responde',
+    btOff: 'Conecta el Bluetooth',
+    timeout: 'Abre TunePulse en el cel',
+    noZepp: 'Abre Zepp + TunePulse',
     liked: 'Me Gusta'
   }
 }
@@ -160,14 +160,14 @@ function initLang() {
 }
 
 let st = {
-  title: 'YouTube Music',
+  title: 'TunePulse',
   artist: '',
   playing: false,
   pos: 0,
   dur: 0,
   vol: 50,
-  accent: 0xe60023,
-  bg: 0x161616,
+  accent: 0xff2a5f,
+  bg: 0x14121d,
   liked: false
 }
 
@@ -506,7 +506,7 @@ function drawPlayer() {
   addUi(widget.TEXT, {
     x: 20, y: 110, w: 280, h: 26, color: 0xffffff,
     text_size: 19, align_h: align.CENTER_H,
-    text: (st.title || 'YouTube Music').slice(0, 22)
+    text: (st.title || 'TunePulse').slice(0, 22)
   })
   addUi(widget.TEXT, {
     x: 20, y: 136, w: 280, h: 20, color: 0xcccccc,
@@ -672,7 +672,7 @@ function showMsg(txt, retry) {
 }
 
 function playTrack(tr, listId) {
-  st.title = (tr.title || 'YouTube Music').slice(0, 26)
+  st.title = (tr.title || 'TunePulse').slice(0, 26)
   st.artist = trText('loading')
   st.playing = true
   st.pos = 0
