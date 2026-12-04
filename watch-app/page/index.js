@@ -23,6 +23,8 @@ let stateBusy = false
 let viewMode = 'player'
 let activeTab = 'pl'
 let queryText = ''
+let plCache = null
+let recCache = null
 
 let st = {
   title: 'YouTube Music',
@@ -217,11 +219,11 @@ function startLocalTick() {
   tickTimer = setTimeout(function tick() {
     if (viewMode !== 'player') return
     if (st.playing && (st.dur === 0 || st.pos < st.dur)) {
-      st.pos++
+      st.pos = st.dur > 0 ? Math.min(st.dur, st.pos + 5) : st.pos + 5
       drawPlayerProgress()
     }
-    tickTimer = setTimeout(tick, 1000)
-  }, 1000)
+    tickTimer = setTimeout(tick, 5000)
+  }, 5000)
 }
 
 function redrawVolText() {
@@ -423,50 +425,68 @@ function playTrack(tr) {
   })
 }
 
-function loadPlaylists() {
+function renderPlaylists(list) {
+  clearList(bodyW)
+  for (let i = 0; i < list.length; i++) {
+    const pl = list[i]
+    const isLiked = pl.id === 'LM'
+    addBody(widget.BUTTON, {
+      x: 12, y: 162 + i * 54, w: 296, h: 46, radius: 14,
+      normal_color: isLiked ? 0x3b0b16 : 0x181818, press_color: 0xe60023,
+      text: (isLiked ? '* ' : '') + (pl.title || 'Playlist').slice(0, 21),
+      text_size: 18,
+      click_func: () => loadTracks(pl.id, pl.title)
+    })
+  }
+}
+
+function loadPlaylists(force) {
+  if (!force && plCache && plCache.length) {
+    renderPlaylists(plCache)
+    return
+  }
   showMsg('Carregando playlists...', null)
   req({ method: 'GET_PLAYLISTS' }, 12000, (err, d) => {
     if (viewMode !== 'library') return
-    if (err || (d && d.error)) { showMsg(err || d.error, loadPlaylists); return }
+    if (err || (d && d.error)) { showMsg(err || d.error, () => loadPlaylists(true)); return }
     const list = (d && d.result) || []
-    if (!list.length) { showMsg('Sem playlists', loadPlaylists); return }
-    clearList(bodyW)
-    for (let i = 0; i < list.length; i++) {
-      const pl = list[i]
-      const isLiked = pl.id === 'LM'
-      addBody(widget.BUTTON, {
-        x: 12, y: 162 + i * 54, w: 296, h: 46, radius: 14,
-        normal_color: isLiked ? 0x3b0b16 : 0x181818, press_color: 0xe60023,
-        text: (isLiked ? '* ' : '') + (pl.title || 'Playlist').slice(0, 21),
-        text_size: 18,
-        click_func: () => loadTracks(pl.id, pl.title)
-      })
-    }
+    if (!list.length) { showMsg('Sem playlists', () => loadPlaylists(true)); return }
+    plCache = list
+    renderPlaylists(list)
   })
 }
 
-function loadRecommended() {
+function renderRecommended(tracks) {
+  clearList(bodyW)
+  addBody(widget.BUTTON, {
+    x: 12, y: 162, w: 296, h: 38, radius: 12,
+    normal_color: 0x262626, press_color: 0xe60023,
+    text: 'Atualizar Mix', text_size: 15, click_func: () => loadRecommended(true)
+  })
+  for (let i = 0; i < tracks.length; i++) {
+    const tr = tracks[i]
+    addBody(widget.BUTTON, {
+      x: 12, y: 208 + i * 52, w: 296, h: 44, radius: 12,
+      normal_color: 0x181818, press_color: 0xe60023,
+      text: (tr.title || 'Musica').slice(0, 23), text_size: 17,
+      click_func: () => playTrack(tr)
+    })
+  }
+}
+
+function loadRecommended(force) {
+  if (!force && recCache && recCache.length) {
+    renderRecommended(recCache)
+    return
+  }
   showMsg('Gerando mix...', null)
   req({ method: 'GET_RECOMMENDED' }, 14000, (err, d) => {
     if (viewMode !== 'library') return
-    if (err || (d && d.error)) { showMsg(err || d.error, loadRecommended); return }
+    if (err || (d && d.error)) { showMsg(err || d.error, () => loadRecommended(true)); return }
     const tracks = (d && d.result) || []
-    if (!tracks.length) { showMsg('Sem recomendacoes', loadRecommended); return }
-    clearList(bodyW)
-    addBody(widget.BUTTON, {
-      x: 12, y: 162, w: 296, h: 38, radius: 12,
-      normal_color: 0x262626, press_color: 0xe60023,
-      text: 'Atualizar Mix', text_size: 15, click_func: loadRecommended
-    })
-    for (let i = 0; i < tracks.length; i++) {
-      const tr = tracks[i]
-      addBody(widget.BUTTON, {
-        x: 12, y: 208 + i * 52, w: 296, h: 44, radius: 12,
-        normal_color: 0x181818, press_color: 0xe60023,
-        text: (tr.title || 'Musica').slice(0, 23), text_size: 17,
-        click_func: () => playTrack(tr)
-      })
-    }
+    if (!tracks.length) { showMsg('Sem recomendacoes', () => loadRecommended(true)); return }
+    recCache = tracks
+    renderRecommended(tracks)
   })
 }
 
