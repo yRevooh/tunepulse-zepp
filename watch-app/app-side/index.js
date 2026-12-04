@@ -74,6 +74,12 @@ async function handleRequest(ctx) {
       return
     }
 
+    if (method === 'GET_QUEUE') {
+      const data = await getBridgeJson('/?queue=1')
+      ctx.response({ data })
+      return
+    }
+
     if (method === 'PLAY_TRACK') {
       const vid = encodeURIComponent(params.videoId || '')
       const lid = encodeURIComponent(params.listId || '')
@@ -91,7 +97,8 @@ async function handleRequest(ctx) {
 
     if (method === 'MEDIA_CMD') {
       const cmd = encodeURIComponent(params.cmd || '')
-      const data = await getBridgeJson('/?cmd=' + cmd)
+      const arg = encodeURIComponent(params.arg !== undefined ? String(params.arg) : '')
+      const data = await getBridgeJson('/?cmd=' + cmd + (arg ? '&arg=' + arg : ''))
       ctx.response({ data })
       return
     }
