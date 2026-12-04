@@ -68,7 +68,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val title = TextView(this).apply {
-            text = "Zepp YT Bridge"
+            text = getString(R.string.app_name)
             textSize = 26f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER_HORIZONTAL
@@ -76,7 +76,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(title)
 
         val subtitle = TextView(this).apply {
-            text = "YouTube Music Bridge for Zepp OS (Open Source)"
+            text = getString(R.string.subtitle)
             textSize = 13f
             setTextColor(Color.parseColor("#AAAAAA"))
             gravity = Gravity.CENTER_HORIZONTAL
@@ -111,7 +111,7 @@ class MainActivity : AppCompatActivity() {
         ).apply { topMargin = 16; bottomMargin = 24 }
         root.addView(permSummaryTv, lpPerm)
 
-        loginBtn = makeButton("1. Entrar no YouTube Music (Sua Conta)", "#E60023") {
+        loginBtn = makeButton(getString(R.string.btn_login), "#FF2A5F") {
             if (AuthStore.isLoggedIn(this)) {
                 AuthStore.clear(this)
                 CookieManager.getInstance().removeAllCookies(null)
@@ -122,22 +122,22 @@ class MainActivity : AppCompatActivity() {
         }
         root.addView(loginBtn)
 
-        root.addView(makeButton("2. Permitir Microfone e Notificacoes", "#262626") {
+        root.addView(makeButton(getString(R.string.btn_mic_notif), "#262626") {
             requestRuntimePermissions()
         })
 
-        root.addView(makeButton("3a. Liberar Configuracao Restrita (Android 14+)", "#332200") {
+        root.addView(makeButton(getString(R.string.btn_restricted), "#332200") {
             val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                 data = Uri.parse("package:$packageName")
             }
             startActivity(intent)
         })
 
-        root.addView(makeButton("3b. Ativar Controle de Midia (Notificacoes)", "#262626") {
+        root.addView(makeButton(getString(R.string.btn_media), "#262626") {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         })
 
-        root.addView(makeButton("4. Permitir Trocar Musicas (Sobrepor Apps)", "#262626") {
+        root.addView(makeButton(getString(R.string.btn_overlay), "#262626") {
             val intent = Intent(
                 Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                 Uri.parse("package:$packageName")
@@ -145,7 +145,7 @@ class MainActivity : AppCompatActivity() {
             startActivity(intent)
         })
 
-        root.addView(makeButton("5. Liberar Bateria em 2o Plano", "#262626") {
+        root.addView(makeButton(getString(R.string.btn_battery), "#262626") {
             try {
                 val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
                     data = Uri.parse("package:$packageName")
@@ -156,11 +156,20 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
-        root.addView(makeButton("Testar Play / Pause agora", "#1B4D2E") {
+        root.addView(makeButton(getString(R.string.btn_test), "#1B4D2E") {
             val res = MediaNotificationListener.dispatchCommand(this, "playpause")
-            BridgeService.lastEvent = "Teste manual: $res"
+            BridgeService.lastEvent = "Test: $res"
             updateUi()
         })
+
+        val disclaimerTv = TextView(this).apply {
+            text = getString(R.string.disclaimer)
+            textSize = 12f
+            setTextColor(Color.parseColor("#888888"))
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(16, 20, 16, 8)
+        }
+        root.addView(disclaimerTv)
 
         scroll.addView(root)
         setContentView(scroll)
@@ -235,25 +244,29 @@ class MainActivity : AppCompatActivity() {
         val battOk = pm.isIgnoringBatteryOptimizations(packageName)
 
         loginBtn.text = if (loggedIn) {
-            "Conta Conectada (Toque para Sair)"
+            getString(R.string.btn_logout)
         } else {
-            "1. Entrar no YouTube Music (Sua Conta)"
+            getString(R.string.btn_login)
         }
-        loginBtn.background = cardBg(if (loggedIn) "#1E3A2F" else "#E60023")
+        loginBtn.background = cardBg(if (loggedIn) "#1E3A2F" else "#FF2A5F")
 
         statusTv.text = if (BridgeService.isRunning) {
-            "ATIVO em 127.0.0.1:${BridgeService.PORT}"
+            getString(R.string.status_active, BridgeService.PORT)
         } else {
-            "Iniciando servico..."
+            getString(R.string.status_starting)
         }
-        lastEventTv.text = "Ultimo evento: ${BridgeService.lastEvent}"
+        lastEventTv.text = getString(R.string.last_event, BridgeService.lastEvent)
 
         permSummaryTv.text = buildString {
-            append(if (loggedIn) "[OK] Conta YouTube Music conectada\n" else "[FALTA] Login YouTube Music (botao 1)\n")
-            append(if (notifOk && micOk) "[OK] Microfone e Notificacoes\n" else "[FALTA] Microfone/Notificacoes (botao 2)\n")
-            append(if (mediaOk) "[OK] Controle de Midia (Play/Pause/Setas)\n" else "[FALTA] Controle de Midia (botoes 3a/3b)\n")
-            append(if (overlayOk) "[OK] Trocar musicas em 2o plano\n" else "[FALTA] Sobrepor apps (botao 4)\n")
-            append(if (battOk) "[OK] Bateria livre em 2o plano" else "[OPCIONAL] Liberar bateria (botao 5)")
+            append(if (loggedIn) getString(R.string.perm_login_ok) else getString(R.string.perm_login_missing))
+            append("\n")
+            append(if (notifOk && micOk) getString(R.string.perm_mic_ok) else getString(R.string.perm_mic_missing))
+            append("\n")
+            append(if (mediaOk) getString(R.string.perm_media_ok) else getString(R.string.perm_media_missing))
+            append("\n")
+            append(if (overlayOk) getString(R.string.perm_overlay_ok) else getString(R.string.perm_overlay_missing))
+            append("\n")
+            append(if (battOk) getString(R.string.perm_batt_ok) else getString(R.string.perm_batt_opt))
         }
     }
 }
