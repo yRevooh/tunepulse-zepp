@@ -5,8 +5,8 @@
     "appName": "TunePulse",
     "appType": "app",
     "version": {
-      "code": 7,
-      "name": "2.2.1"
+      "code": 8,
+      "name": "2.2.2"
     },
     "icon": "icon.png",
     "vender": "community",
